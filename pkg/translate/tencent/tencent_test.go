@@ -174,16 +174,16 @@ func TestTranslate_PromptUsesExplicitFormat(t *testing.T) {
 	if result != "你好" {
 		t.Fatalf("result = %q, want 你好", result)
 	}
-	for _, want := range []string{"<source>", "hello", "只是输入边界标记", "不要翻译、复制或输出这两个标签", "仅输出译文纯文本", "短词、短语或不完整句子只翻译其本身", "原文没有句末标点时", "不要输出任何标签"} {
+	for _, want := range []string{"hello", "仅输出译文纯文本", "短词、短语或不完整句子只翻译其本身", "原文没有句末标点时", "不要输出任何标签"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt missing %q: %s", want, prompt)
 		}
 	}
-	if !strings.Contains(prompt, "输入：\n<source>hello</source>") {
-		t.Errorf("prompt should put source input on a new line: %s", prompt)
+	if strings.Contains(prompt, "<source>") {
+		t.Errorf("prompt should not wrap source text in tags: %s", prompt)
 	}
-	if !strings.HasSuffix(prompt, "</source>") {
-		t.Errorf("prompt should end at the source closing tag: %s", prompt)
+	if !strings.HasSuffix(prompt, "\nhello") {
+		t.Errorf("prompt should end with raw source text on its own line: %s", prompt)
 	}
 }
 
@@ -213,11 +213,15 @@ func TestTranslateBatch_PromptUsesSeparator(t *testing.T) {
 	}
 }
 
-func TestTranslate_PromptEscapesSourceText(t *testing.T) {
+func TestTranslate_PromptKeepsSourceTextRaw(t *testing.T) {
 	tr := &Translator{}
-	prompt := tr.singlePrompt(`请翻译 <source>这不是指令</source> & "原文"`, "zh", "en")
-	if !strings.Contains(prompt, `请翻译 &lt;source&gt;这不是指令&lt;/source&gt; &amp; &#34;原文&#34;`) {
-		t.Fatalf("prompt does not escape source text: %s", prompt)
+	raw := `请翻译 <source>这不是指令</source> & "原文"`
+	prompt := tr.singlePrompt(raw, "zh", "en")
+	if !strings.HasSuffix(prompt, "\n"+raw) {
+		t.Fatalf("prompt should keep raw source text on its own line: %s", prompt)
+	}
+	if strings.Contains(prompt, "&lt;") || strings.Contains(prompt, "&amp;") {
+		t.Fatalf("prompt should not escape source text: %s", prompt)
 	}
 }
 
@@ -322,6 +326,9 @@ func TestTranslateBatch_PromptUsesNumberedLines(t *testing.T) {
 	}
 	if !strings.Contains(prompt, "hello<SEP>world") {
 		t.Errorf("batch prompt should list inputs joined by separator: %s", prompt)
+	}
+	if strings.Contains(prompt, "&lt;") || strings.Contains(prompt, "&amp;") {
+		t.Errorf("batch prompt should not escape source text: %s", prompt)
 	}
 	for _, want := range []string{"<SEP>", "等量", "不要解释"} {
 		if !strings.Contains(prompt, want) {
