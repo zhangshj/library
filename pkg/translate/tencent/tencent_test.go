@@ -174,7 +174,7 @@ func TestTranslate_PromptUsesExplicitFormat(t *testing.T) {
 	if result != "你好" {
 		t.Fatalf("result = %q, want 你好", result)
 	}
-	for _, want := range []string{"<source>", "hello", "只是输入边界标记", "不要翻译、复制或输出这两个标签", "<target>译文</target>", "短词、短语或不完整句子只翻译其本身", "原文没有句末标点时", "不要输出其他标签或解释"} {
+	for _, want := range []string{"<source>", "hello", "只是输入边界标记", "不要翻译、复制或输出这两个标签", "仅输出译文纯文本", "短词、短语或不完整句子只翻译其本身", "原文没有句末标点时", "不要输出任何标签"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt missing %q: %s", want, prompt)
 		}
@@ -187,20 +187,26 @@ func TestTranslate_PromptUsesExplicitFormat(t *testing.T) {
 	}
 }
 
-func TestTranslate_PromptUsesTargetTag(t *testing.T) {
+func TestTranslate_PromptUsesPlainText(t *testing.T) {
 	tr := &Translator{}
 	prompt := tr.singlePrompt("中国", "zh", "en")
-	for _, want := range []string{"<target>", "</target>", "输出", "例如", "中国"} {
+	if strings.Contains(prompt, "<target>") {
+		t.Errorf("single prompt should not use target tag: %s", prompt)
+	}
+	for _, want := range []string{"仅输出译文纯文本", "不要输出任何标签", "中国"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("single prompt missing %q: %s", want, prompt)
 		}
 	}
 }
 
-func TestTranslateBatch_PromptUsesTargetTag(t *testing.T) {
-	tr := &Translator{}
+func TestTranslateBatch_PromptUsesSeparator(t *testing.T) {
+	tr := &Translator{separator: DefaultSeparator}
 	prompt := tr.batchPrompt([]string{"中国"}, "zh", "en")
-	for _, want := range []string{"<target>", "</target>", "例如", "<target>译文</target>"} {
+	if strings.Contains(prompt, "<target>") {
+		t.Errorf("batch prompt should not use target tag: %s", prompt)
+	}
+	for _, want := range []string{"<SEP>", "等量", "仅输出译文纯文本"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("batch prompt missing %q: %s", want, prompt)
 		}
@@ -314,7 +320,10 @@ func TestTranslateBatch_PromptUsesNumberedLines(t *testing.T) {
 	if _, err = tr.TranslateBatch(context.Background(), []string{"hello", "world"}, "en", "zh"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	for _, want := range []string{"<item index=\"1\"><source>hello</source></item>", "<item index=\"2\"><source>world</source></item>", "每项必须返回一个 item", "只输出合法 XML"} {
+	if !strings.Contains(prompt, "hello<SEP>world") {
+		t.Errorf("batch prompt should list inputs joined by separator: %s", prompt)
+	}
+	for _, want := range []string{"<SEP>", "等量", "不要解释"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("batch prompt missing %q: %s", want, prompt)
 		}
